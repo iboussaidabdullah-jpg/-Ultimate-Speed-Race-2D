@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سباق السيارات 2D</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #333;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            color: white;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            margin: 20px auto;
+            background-color: #222;
+            overflow: hidden;
+        }
+        
+        #road {
+            position: absolute;
+            width: 300px;
+            height: 600px;
+            left: 50px;
+            background-color: #444;
+            border-left: 5px dashed white;
+            border-right: 5px dashed white;
+        }
+        
+        #playerCar {
+            position: absolute;
+            width: 40px;
+            height: 70px;
+            background-color: red;
+            bottom: 50px;
+            left: 180px;
+        }
+        
+        .obstacle {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: blue;
+        }
+        
+        .trap {
+            position: absolute;
+            width: 100px;
+            height: 20px;
+            background-color: yellow;
+        }
+        
+        #scoreBoard {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 18px;
+        }
+        
+        #levelBoard {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 18px;
+        }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 36px;
+            color: red;
+            display: none;
+        }
+        
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        button {
+            padding: 10px 20px;
+            font-size: 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="road"></div>
+        <div id="playerCar"></div>
+        <div id="scoreBoard">النقاط: 0</div>
+        <div id="levelBoard">المرحلة: 1</div>
+        <div id="gameOver">انتهت اللعبة!</div>
+        <div id="startScreen">
+            <h1>سباق السيارات 2D</h1>
+            <p>استخدم مفاتيح الأسفل لتحريك السيارة وتجنب العقبات والفخاخ</p>
+            <button id="startButton">ابدأ اللعبة</button>
+        </div>
+    </div>
+
+    <script>
+        // عناصر اللعبة
+        const gameContainer = document.getElementById('gameContainer');
+        const road = document.getElementById('road');
+        const playerCar = document.getElementById('playerCar');
+        const scoreBoard = document.getElementById('scoreBoard');
+        const levelBoard = document.getElementById('levelBoard');
+        const gameOverDisplay = document.getElementById('gameOver');
+        const startScreen = document.getElementById('startScreen');
+        const startButton = document.getElementById('startButton');
+
+        // متغيرات اللعبة
+        let gameRunning = false;
+        let score = 0;
+        let level = 1;
+        let playerX = 180;
+        let playerSpeed = 5;
+        let obstacleSpeed = 3;
+        let obstacleInterval = 2000;
+        let trapInterval = 3000;
+        let obstacles = [];
+        let traps = [];
+        let gameLoop;
+        let obstacleLoop;
+        let trapLoop;
+
+        // إعدادات المراحل
+        const levelSettings = [
+            { obstacleSpeed: 3, obstacleInterval: 2000, trapInterval: 3000 },
+            { obstacleSpeed: 4, obstacleInterval: 1500, trapInterval: 2500 },
+            { obstacleSpeed: 5, obstacleInterval: 1200, trapInterval: 2000 },
+            { obstacleSpeed: 6, obstacleInterval: 1000, trapInterval: 1500 },
+            { obstacleSpeed: 7, obstacleInterval: 800, trapInterval: 1200 }
+        ];
+
+        // التحكم في السيارة
+        document.addEventListener('keydown', function(e) {
+            if (!gameRunning) return;
+            
+            if (e.key === 'ArrowLeft' && playerX > 60) {
+                playerX -= playerSpeed;
+                playerCar.style.left = playerX + 'px';
+            } else if (e.key === 'ArrowRight' && playerX < 300) {
+                playerX += playerSpeed;
+                playerCar.style.left = playerX + 'px';
+            }
+        });
+
+        // بدء اللعبة
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameRunning = true;
+            score = 0;
+            level = 1;
+            playerX = 180;
+            playerCar.style.left = playerX + 'px';
+            scoreBoard.textContent = `النقاط: ${score}`;
+            levelBoard.textContent = `المرحلة: ${level}`;
+            gameOverDisplay.style.display = 'none';
+            
+            // مسح أي عقبات أو فخاخ موجودة
+            obstacles.forEach(obstacle => obstacle.element.remove());
+            traps.forEach(trap => trap.element.remove());
+            obstacles = [];
+            traps = [];
+            
+            // تحديث إعدادات المرحلة الأولى
+            updateLevelSettings();
+            
+            // بدء الحلقات
+            gameLoop = setInterval(updateGame, 20);
+            obstacleLoop = setInterval(createObstacle, obstacleInterval);
+            trapLoop = setInterval(createTrap, trapInterval);
+        }
+
+        // تحديث إعدادات المرحلة الحالية
+        function updateLevelSettings() {
+            const settings = levelSettings[level - 1];
+            obstacleSpeed = settings.obstacleSpeed;
+            obstacleInterval = settings.obstacleInterval;
+            trapInterval = settings.trapInterval;
+            
+            // إعادة ضبط الفترات الزمنية
+            clearInterval(obstacleLoop);
+            clearInterval(trapLoop);
+            obstacleLoop = setInterval(createObstacle, obstacleInterval);
+            trapLoop = setInterval(createTrap, trapInterval);
+        }
+
+        // إنشاء عقبة
+        function createObstacle() {
+            if (!gameRunning) return;
+            
+            const obstacle = document.createElement('div');
+            obstacle.className = 'obstacle';
+            const x = Math.random() * 260 + 60; // بين 60 و320
+            obstacle.style.left = x + 'px';
+            obstacle.style.top = '-40px';
+            gameContainer.appendChild(obstacle);
+            
+            obstacles.push({
+                element: obstacle,
+                x: x,
+                y: -40,
+                width: 40,
+                height: 40
+            });
+        }
+
+        // إنشاء فخ
+        function createTrap() {
+            if (!gameRunning || level < 2) return; // الفخاخ تبدأ من المرحلة الثانية
+            
+            const trap = document.createElement('div');
+            trap.className = 'trap';
+            const x = Math.random() * 200 + 60; // بين 60 و260
+            trap.style.left = x + 'px';
+            trap.style.top = '-20px';
+            gameContainer.appendChild(trap);
+            
+            traps.push({
+                element: trap,
+                x: x,
+                y: -20,
+                width: 100,
+                height: 20
+            });
+        }
+
+        // تحديث اللعبة
+        function updateGame() {
+            if (!gameRunning) return;
+            
+            // تحريك العقبات
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].y += obstacleSpeed;
+                obstacles[i].element.style.top = obstacles[i].y + 'px';
+                
+                // التحقق من الاصطدام
+                if (checkCollision(playerX, 530, 40, 70, obstacles[i].x, obstacles[i].y, 40, 40)) {
+                    endGame();
+                    return;
+                }
+                
+                // إزالة العقبات التي خرجت من الشاشة
+                if (obstacles[i].y > 600) {
+                    obstacles[i].
